@@ -49,16 +49,13 @@ All offsets are calculated by subtracting calendar days. Stage 3 is at 9:00 AM o
 
 ## 5. Rescheduling and task history
 
-The previously discussed rescheduling rule is:
-
 - Compare the new customer committed date with the original planned date.
-- If the difference is more than 3 calendar days, cancel the old task and preserve it in task history.
+- Calculate the absolute calendar-day difference, regardless of direction.
+- If the difference is more than 3 calendar days — whether the new date is later or earlier — cancel the old task and preserve it in task history.
 - Create a replacement task with its visit date set to the new customer committed date.
 - Keep the same assigned staff member.
 - Notify the supervisor in the application.
 - Do not require a reason or approval.
-
-The exact comparison direction and whether the threshold should apply to an absolute difference or only a delay must be confirmed before this rule is implemented in production.
 
 ## 6. Completion timestamps
 
@@ -92,6 +89,5 @@ Build and test incrementally:
 ## 9. Open decisions
 
 Before production implementation, confirm:
-- Whether the greater-than-3-day rescheduling threshold means any absolute date difference or only a later committed date.
 - The business timezone to use for the 9:00 AM Stage 3 task and server-generated completion timestamps.
 - The detailed permissions for each role.
