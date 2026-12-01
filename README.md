@@ -21,7 +21,7 @@ The interactive dashboard uses Apps Script HTML Service and `google.script.run`.
 
 ## Included
 - Admin, Manager and Staff roles.
-- Staff see/edit records they created; Admin and Manager can see all records.
+- Staff see/edit records assigned to their email; Admin and Manager can view and assign all records.
 - Add/edit customer records and Active / Completed / Cancelled statuses.
 - Stage 1/2/3 actual completion timestamps.
 - Early / On Time / Late classification against each stage's committed date.
