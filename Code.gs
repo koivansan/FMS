@@ -14,7 +14,9 @@ function setupFms() {
   PropertiesService.getScriptProperties().setProperty('SHEET_ID', ss.getId());
   const sh = ensureSheet_(ss, SHEET_NAME, HEADERS);
   const us = ensureSheet_(ss, USERS_SHEET, USER_HEADERS);
-  ensureHeaders_(sh, HEADERS);\n  ensureHeaders_(us, USER_HEADERS);\n  sh.setFrozenRows(1);
+  ensureHeaders_(sh, HEADERS);
+  ensureHeaders_(us, USER_HEADERS);
+  sh.setFrozenRows(1);
   sh.getRange(1,1,1,HEADERS.length).setFontWeight('bold');
   us.setFrozenRows(1);
   us.getRange(1,1,1,USER_HEADERS.length).setFontWeight('bold');
@@ -24,7 +26,11 @@ function setupFms() {
   return 'Setup complete. Admin account: ' + email + '. Add staff from the Users section.';
 }
 
-function ensureHeaders_(sh, headers) {\n  const existing = sh.getRange(1,1,1,Math.max(1,sh.getLastColumn())).getValues()[0].map(String);\n  headers.forEach(h => { if (existing.indexOf(h) === -1) { sh.getRange(1,sh.getLastColumn()+1).setValue(h); existing.push(h); } });\n}\nfunction ensureSheet_(ss, name, headers) {
+function ensureHeaders_(sh, headers) {
+  const existing = sh.getRange(1,1,1,Math.max(1,sh.getLastColumn())).getValues()[0].map(String);
+  headers.forEach(h => { if (existing.indexOf(h) === -1) { sh.getRange(1,sh.getLastColumn()+1).setValue(h); existing.push(h); } });
+}
+function ensureSheet_(ss, name, headers) {
   let sh = ss.getSheetByName(name);
   if (!sh) sh = ss.insertSheet(name);
   if (sh.getLastRow() === 0) sh.appendRow(headers);
