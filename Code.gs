@@ -1,6 +1,6 @@
 const SHEET_NAME = 'FMS Customers';
 const USERS_SHEET = 'FMS Users';
-const HEADERS = ['FMS Sr No','Phone Number','Customer Name','Interest','Store Visit Date','Specific Requirement','Stage 1 Planned','Stage 1 Actual','Stage 1 Committed Date','Stage 1 Status','Stage 2 Planned','Stage 2 Actual','Stage 2 Committed Date','Stage 2 Status','Stage 3 Planned','Stage 3 Actual','Stage 3 Committed Date','Stage 3 Status','Current Stage','Overall Status','Created By','Stage 1 Completed By','Stage 2 Completed By','Stage 3 Completed By','Created At','Updated At','Customer Email'];
+const HEADERS = ['FMS Sr No','Phone Number','Customer Name','Interest','Store Visit Date','Specific Requirement','Stage 1 Planned','Stage 1 Actual','Stage 1 Committed Date','Stage 1 Status','Stage 2 Planned','Stage 2 Actual','Stage 2 Committed Date','Stage 2 Status','Stage 3 Planned','Stage 3 Actual','Stage 3 Committed Date','Stage 3 Status','Current Stage','Overall Status','Created By','Stage 1 Completed By','Stage 2 Completed By','Stage 3 Completed By','Created At','Updated At','Customer Email','Assigned To'];
 const USER_HEADERS = ['Email','Name','Role','Active','Created At'];
 
 function doGet() {
@@ -55,12 +55,12 @@ function currentUser_() {
   return {email:email, name:row[1] || email, role:row[2] || 'Staff'};
 }
 function isManager_(u) { return u.role === 'Admin' || u.role === 'Manager'; }
-function canEdit_(u, row) { return isManager_(u) || String(row[20]).toLowerCase() === u.email; }
+function canEdit_(u, row) { return isManager_(u) || String(row[27] || row[20]).toLowerCase() === u.email; }
 
 function getDashboard() {
   const user = currentUser_();
   const all = readCustomers_();
-  const visible = all.filter(c => isManager_(user) || c.createdBy.toLowerCase() === user.email);
+  const visible = all.filter(c => isManager_(user) || c.assignedTo.toLowerCase() === user.email);
   const counts = {issued:visible.length,pending:0,completed:0,cancelled:0,active:0};
   visible.forEach(c => {
     if (c.status === 'Completed') counts.completed++;
@@ -72,7 +72,7 @@ function getDashboard() {
 }
 function getReports(fromDate, toDate) {
   const user = currentUser_();
-  const all = readCustomers_().filter(c => isManager_(user) || c.createdBy.toLowerCase() === user.email);
+  const all = readCustomers_().filter(c => isManager_(user) || c.assignedTo.toLowerCase() === user.email);
   const from = fromDate ? new Date(fromDate + 'T00:00:00') : new Date('2000-01-01');
   const to = toDate ? new Date(toDate + 'T23:59:59') : new Date('2999-12-31');
   const events = [];
@@ -97,7 +97,7 @@ function readCustomers_() {
     stage:r[18]||'Stage 1',status:r[19]||'Active',createdBy:String(r[20]||''),
     completedBy1:r[21]||'',completedBy2:r[22]||'',completedBy3:r[23]||'',
     result1:classify_(r[7],r[8]),result2:classify_(r[11],r[12]),result3:classify_(r[15],r[16]),
-    createdAt:date_(r[24]),updatedAt:date_(r[25]),email:r[26]||''
+    createdAt:date_(r[24]),updatedAt:date_(r[25]),email:r[26]||'',assignedTo:String(r[27]||r[20]||'')
   }));
 }
 function readUsers_() {
@@ -112,6 +112,7 @@ function saveCustomer(data) {
   let old=null;
   if(idx>0) { old=values[idx]; if(!canEdit_(user,old)) throw new Error('You cannot edit this customer.'); }
   const createdBy=old ? old[20] : user.email;
+  const assignedTo=isManager_(user) ? String(d.assignedTo|| (old ? old[27] : createdBy)).toLowerCase() : user.email;
   if (!isManager_(user) && createdBy !== user.email) throw new Error('You can only create records for yourself.');
   const row=[
     id,String(d.phone||''),String(d.name).trim(),String(d.interest||''),dateInput_(d.visit),String(d.requirement||''),
@@ -119,7 +120,7 @@ function saveCustomer(data) {
     dateInput_(d.p2),old?old[11]:'',dateInput_(d.c2),old?old[13]:'Not Started',
     dateInput_(d.p3),old?old[15]:'',dateInput_(d.c3),old?old[17]:'Not Started',
     old?old[18]:'Stage 1',String(d.status|| (old?old[19]:'Active')),createdBy,
-    old?old[21]:'',old?old[22]:'',old?old[23]:'',old?old[24]:new Date(),new Date()
+    old?old[21]:'',old?old[22]:'',old?old[23]:'',old?old[24]:new Date(),new Date(),old?old[26]||'':String(d.email||''),assignedTo
   ];
   if(old) sh.getRange(idx+1,1,1,row.length).setValues([row]); else sh.appendRow(row);
   return {ok:true,id:id};
