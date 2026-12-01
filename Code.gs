@@ -1,6 +1,6 @@
 const SHEET_NAME = 'FMS Customers';
 const USERS_SHEET = 'FMS Users';
-const HEADERS = ['FMS Sr No','Phone Number','Customer Name','Interest','Store Visit Date','Specific Requirement','Stage 1 Planned','Stage 1 Actual','Stage 1 Committed Date','Stage 1 Status','Stage 2 Planned','Stage 2 Actual','Stage 2 Committed Date','Stage 2 Status','Stage 3 Planned','Stage 3 Actual','Stage 3 Committed Date','Stage 3 Status','Current Stage','Overall Status','Created By','Stage 1 Completed By','Stage 2 Completed By','Stage 3 Completed By','Created At','Updated At'];
+const HEADERS = ['FMS Sr No','Phone Number','Customer Name','Interest','Store Visit Date','Specific Requirement','Stage 1 Planned','Stage 1 Actual','Stage 1 Committed Date','Stage 1 Status','Stage 2 Planned','Stage 2 Actual','Stage 2 Committed Date','Stage 2 Status','Stage 3 Planned','Stage 3 Actual','Stage 3 Committed Date','Stage 3 Status','Current Stage','Overall Status','Created By','Stage 1 Completed By','Stage 2 Completed By','Stage 3 Completed By','Created At','Updated At','Customer Email'];
 const USER_HEADERS = ['Email','Name','Role','Active','Created At'];
 
 function doGet() {
@@ -14,7 +14,7 @@ function setupFms() {
   PropertiesService.getScriptProperties().setProperty('SHEET_ID', ss.getId());
   const sh = ensureSheet_(ss, SHEET_NAME, HEADERS);
   const us = ensureSheet_(ss, USERS_SHEET, USER_HEADERS);
-  sh.setFrozenRows(1);
+  ensureHeaders_(sh, HEADERS);\n  ensureHeaders_(us, USER_HEADERS);\n  sh.setFrozenRows(1);
   sh.getRange(1,1,1,HEADERS.length).setFontWeight('bold');
   us.setFrozenRows(1);
   us.getRange(1,1,1,USER_HEADERS.length).setFontWeight('bold');
@@ -24,7 +24,7 @@ function setupFms() {
   return 'Setup complete. Admin account: ' + email + '. Add staff from the Users section.';
 }
 
-function ensureSheet_(ss, name, headers) {
+function ensureHeaders_(sh, headers) {\n  const existing = sh.getRange(1,1,1,Math.max(1,sh.getLastColumn())).getValues()[0].map(String);\n  headers.forEach(h => { if (existing.indexOf(h) === -1) { sh.getRange(1,sh.getLastColumn()+1).setValue(h); existing.push(h); } });\n}\nfunction ensureSheet_(ss, name, headers) {
   let sh = ss.getSheetByName(name);
   if (!sh) sh = ss.insertSheet(name);
   if (sh.getLastRow() === 0) sh.appendRow(headers);
@@ -91,7 +91,7 @@ function readCustomers_() {
     stage:r[18]||'Stage 1',status:r[19]||'Active',createdBy:String(r[20]||''),
     completedBy1:r[21]||'',completedBy2:r[22]||'',completedBy3:r[23]||'',
     result1:classify_(r[7],r[8]),result2:classify_(r[11],r[12]),result3:classify_(r[15],r[16]),
-    createdAt:date_(r[24]),updatedAt:date_(r[25])
+    createdAt:date_(r[24]),updatedAt:date_(r[25]),email:r[26]||''
   }));
 }
 function readUsers_() {
