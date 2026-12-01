@@ -113,7 +113,6 @@ function saveCustomer(data) {
   if(idx>0) { old=values[idx]; if(!canEdit_(user,old)) throw new Error('You cannot edit this customer.'); }
   const createdBy=old ? old[20] : user.email;
   const assignedTo=isManager_(user) ? String(d.assignedTo|| (old ? old[27] : createdBy)).toLowerCase() : user.email;
-  if (!isManager_(user) && createdBy !== user.email) throw new Error('You can only create records for yourself.');
   const row=[
     id,String(d.phone||''),String(d.name).trim(),String(d.interest||''),dateInput_(d.visit),String(d.requirement||''),
     dateInput_(d.p1),old?old[7]:'',dateInput_(d.c1),old?old[9]:'In Progress',
