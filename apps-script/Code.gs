@@ -247,7 +247,7 @@ function addStaff(token,name,email,role,password,mobile) {
 
 /* ---------- Reports and settings ---------- */
 function getReports(token,fromDate,toDate) {
-  const user=session_(token), role=String(user.role).toLowerCase();
+  const user=session_(token); requireRole_(user,['admin','manager']);
   const start=fromDate?parseDate_(fromDate):new Date(new Date().getFullYear(),new Date().getMonth(),1);
   const end=toDate?parseDate_(toDate):new Date();
   const staffById={};rows_('Staff').forEach(function(s){staffById[String(s.staff_id)]=s.staff_name;});
