@@ -43,8 +43,124 @@ input,select,textarea{border:1px solid #e6e8f1;border-radius:10px;padding:11px 1
   aria-hidden="true">
 </iframe>
   <script>
-let customers=[],user=null,staff=[];
-function rpc(fn,...args){return new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(e=>reject(new Error(e.message||e)))[fn](...args))}
+
+let customers = [];
+let user = null;
+let staff = [];
+
+let bridgeReady = false;
+let bridgeSequence = 0;
+
+const bridgePending = new Map();
+const bridgeQueue = [];
+
+const bridgeFrame = document.getElementById('cmsBridge');
+
+function sendBridgeRequest(request) {
+  bridgeFrame.contentWindow.postMessage(
+    request,
+    '*'
+  );
+}
+
+function flushBridgeQueue() {
+  if (!bridgeReady) return;
+
+  while (bridgeQueue.length) {
+    sendBridgeRequest(bridgeQueue.shift());
+  }
+}
+
+window.addEventListener('message', function(event) {
+
+  if (event.origin !== 'https://script.google.com' &&
+      event.origin !== 'https://script.googleusercontent.com') {
+    return;
+  }
+
+  if (event.source !== bridgeFrame.contentWindow) {
+    return;
+  }
+
+  const message = event.data;
+
+  if (!message || typeof message !== 'object') return;
+
+  if (message.type === 'MUMBAI_CMS_BRIDGE_READY') {
+    bridgeReady = true;
+    flushBridgeQueue();
+    return;
+  }
+
+  if (message.type === 'MUMBAI_CMS_RPC_RESULT') {
+
+    const pending = bridgePending.get(message.id);
+
+    if (!pending) return;
+
+    clearTimeout(pending.timer);
+    bridgePending.delete(message.id);
+
+    if (message.error) {
+      pending.reject(new Error(message.error));
+    } else {
+      pending.resolve(message.result);
+    }
+  }
+});
+
+bridgeFrame.addEventListener('load', function() {
+  sendBridgeRequest({
+    type: 'MUMBAI_CMS_INIT'
+  });
+});
+
+function rpc(fn, ...args) {
+
+  return new Promise(function(resolve, reject) {
+
+    if (!bridgeFrame || !bridgeFrame.contentWindow) {
+      reject(new Error('Backend bridge iframe is missing.'));
+      return;
+    }
+
+    const id = 'cms_' + (++bridgeSequence);
+
+    const timer = setTimeout(function() {
+      bridgePending.delete(id);
+
+      const index = bridgeQueue.findIndex(
+        request => request.id === id
+      );
+
+      if (index !== -1) bridgeQueue.splice(index, 1);
+
+      reject(new Error(
+        'Backend connection timed out. Check Apps Script deployment.'
+      ));
+    }, 30000);
+
+    bridgePending.set(id, {
+      resolve: resolve,
+      reject: reject,
+      timer: timer
+    });
+
+    const request = {
+      type: 'MUMBAI_CMS_RPC',
+      id: id,
+      fn: fn,
+      args: args
+    };
+
+    if (bridgeReady) {
+      sendBridgeRequest(request);
+    } else {
+      bridgeQueue.push(request);
+    }
+  });
+}
+
 async function loadApp(){try{const d=await rpc('getDashboard');user=d.user;customers=d.customers;staff=d.staff||[];document.getElementById('login').classList.add('hidden');document.getElementById('app').classList.remove('hidden');document.getElementById('userLabel').textContent=user.name+' · '+user.role;document.getElementById('staffTab').classList.toggle('hidden',!['Admin','Manager'].includes(user.role));document.getElementById('kIssued').textContent=d.counts.issued;document.getElementById('kPending').textContent=d.counts.pending;document.getElementById('kCompleted').textContent=d.counts.completed;document.getElementById('kCancelled').textContent=d.counts.cancelled;drawCharts();renderCustomers();}catch(e){document.getElementById('loginError').textContent=e.message}}
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function drawCharts(){const c=[{n:'Pending',v:customers.filter(x=>x.status==='Active').length,col:'#4668e8'},{n:'Completed',v:customers.filter(x=>x.status==='Completed').length,col:'#23b8a7'},{n:'Cancelled',v:customers.filter(x=>x.status==='Cancelled').length,col:'#f3b64b'}];const total=c.reduce((s,x)=>s+x.v,0);let start=0,parts=[];c.forEach(x=>{let end=start+(total?x.v/total*100:0);parts.push(x.col+' '+start+'% '+end+'%');start=end});document.getElementById('overallDonut').style.background='conic-gradient('+(total?parts.join(','):'#e8ecf5 0 100%')+')';document.getElementById('overallLegend').innerHTML=c.map(x=>'<div><i class="kpi-dot" style="background:'+x.col+'"></i>'+x.n+' <b>'+x.v+'</b></div>').join('');const stages=['Stage 1','Stage 2','Stage 3'];const vals=stages.map(s=>customers.filter(x=>x.stage===s&&x.status==='Active').length),max=Math.max(1,...vals);document.getElementById('stageBars').innerHTML=stages.map((s,i)=>'<div class="barrow"><span>'+s+'</span><div class="track"><div class="fill" style="width:'+(vals[i]/max*100)+'%"></div></div><b>'+vals[i]+'</b></div>').join('')}
