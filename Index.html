@@ -36,22 +36,457 @@ input,select,textarea{border:1px solid #e6e8f1;border-radius:10px;padding:11px 1
 <div id="modal" class="modal"><div class="dialog"><div class="topline"><h2 id="modalTitle" style="margin:0">Add customer</h2><button class="alt" onclick="closeCustomer()">Close</button></div><input type="hidden" id="cid"><div class="formgrid">
 <div><label>Customer name *</label><input id="cname"></div><div><label>Phone number</label><input id="cphone"></div><div><label>Email</label><input id="cemail"></div><div><label>Interest / product</label><input id="cinterest"></div><div><label>Store visit date</label><input id="cvisit" type="date"></div><div><label>Overall status</label><select id="cstatus"><option>Active</option><option>Completed</option><option>Cancelled</option></select></div><div><label>Assigned staff</label><select id="cassigned"></select></div><div><label>Stage 1 planned</label><input id="cp1" type="date"></div><div><label>Stage 1 committed</label><input id="cc1" type="date"></div><div><label>Stage 2 planned</label><input id="cp2" type="date"></div><div><label>Stage 2 committed</label><input id="cc2" type="date"></div><div><label>Stage 3 planned</label><input id="cp3" type="date"></div><div><label>Stage 3 committed</label><input id="cc3" type="date"></div></div><label>Specific requirement / notes</label><textarea id="creq" rows="3"></textarea><div class="actions" style="margin-top:15px"><button onclick="saveCustomer()">Save customer</button><button class="alt" onclick="closeCustomer()">Cancel</button></div><p id="formError" class="error"></p></div></div>
 <script>
-let customers=[],user=null,staff=[];
-function rpc(fn,...args){return new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(e=>reject(new Error(e.message||e)))[fn](...args))}
-async function loadApp(){try{const d=await rpc('getDashboard');user=d.user;customers=d.customers;staff=d.staff||[];document.getElementById('login').classList.add('hidden');document.getElementById('app').classList.remove('hidden');document.getElementById('userLabel').textContent=user.name+' · '+user.role;document.getElementById('staffTab').classList.toggle('hidden',!['Admin','Manager'].includes(user.role));document.getElementById('kIssued').textContent=d.counts.issued;document.getElementById('kPending').textContent=d.counts.pending;document.getElementById('kCompleted').textContent=d.counts.completed;document.getElementById('kCancelled').textContent=d.counts.cancelled;drawCharts();renderCustomers();}catch(e){document.getElementById('loginError').textContent=e.message}}
-function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function drawCharts(){const c=[{n:'Pending',v:customers.filter(x=>x.status==='Active').length,col:'#4668e8'},{n:'Completed',v:customers.filter(x=>x.status==='Completed').length,col:'#23b8a7'},{n:'Cancelled',v:customers.filter(x=>x.status==='Cancelled').length,col:'#f3b64b'}];const total=c.reduce((s,x)=>s+x.v,0);let start=0,parts=[];c.forEach(x=>{let end=start+(total?x.v/total*100:0);parts.push(x.col+' '+start+'% '+end+'%');start=end});document.getElementById('overallDonut').style.background='conic-gradient('+(total?parts.join(','):'#e8ecf5 0 100%')+')';document.getElementById('overallLegend').innerHTML=c.map(x=>'<div><i class="kpi-dot" style="background:'+x.col+'"></i>'+x.n+' <b>'+x.v+'</b></div>').join('');const stages=['Stage 1','Stage 2','Stage 3'];const vals=stages.map(s=>customers.filter(x=>x.stage===s&&x.status==='Active').length),max=Math.max(1,...vals);document.getElementById('stageBars').innerHTML=stages.map((s,i)=>'<div class="barrow"><span>'+s+'</span><div class="track"><div class="fill" style="width:'+(vals[i]/max*100)+'%"></div></div><b>'+vals[i]+'</b></div>').join('')}
-function renderCustomers(){const q=(document.getElementById('search').value||'').toLowerCase();const list=customers.filter(x=>(x.name+' '+x.phone+' '+x.interest+' '+x.createdBy).toLowerCase().includes(q));document.getElementById('customerRows').innerHTML=list.map(x=>'<tr><td><b>'+esc(x.name)+'</b><br><span class="muted">'+esc(x.email||'')+'</span></td><td>'+esc(x.phone)+'</td><td>'+esc(x.interest)+'</td><td>'+esc(x.assignedTo)+'</td><td>'+esc(x.stage)+'</td><td>'+stagePill(x.result1||x.s1)+'</td><td>'+stagePill(x.result2||x.s2)+'</td><td>'+stagePill(x.result3||x.s3)+'</td><td><span class="pill '+esc(x.status)+'">'+esc(x.status)+'</span></td><td><div class="actions"><button class="alt" onclick="editCustomer(\''+x.id+'\')">Edit</button>'+(x.status==='Active'?'<button onclick="finish(\''+x.id+'\')">Complete '+esc(x.stage)+'</button>':'')+'</div></td></tr>').join('')||'<tr><td colspan="10">No customer records found.</td></tr>'}
-function stagePill(v){let cls=String(v).replace(' ','-');return '<span class="pill '+esc(cls)+'">'+esc(v||'Pending')+'</span>'}
-function openCustomer(){document.getElementById('modalTitle').textContent='Add customer';document.getElementById('cid').value='';['cname','cphone','cemail','cinterest','cvisit','cp1','cc1','cp2','cc2','cp3','cc3','creq'].forEach(id=>document.getElementById(id).value='');document.getElementById('cstatus').value='Active';populateAssignees(user.email);document.getElementById('formError').textContent='';document.getElementById('modal').style.display='flex'}
-function closeCustomer(){document.getElementById('modal').style.display='none'}
-function populateAssignees(selected){const sel=document.getElementById('cassigned');const choices=staff.length?staff:[{email:user.email,name:user.name}];sel.innerHTML=choices.map(s=>'<option value=\"'+esc(s.email)+'\">'+esc(s.name)+' · '+esc(s.email)+'</option>').join('');sel.value=selected||user.email;sel.disabled=!['Admin','Manager'].includes(user.role)}
-function editCustomer(id){const x=customers.find(c=>c.id===id);if(!x)return;openCustomer();document.getElementById('modalTitle').textContent='Edit customer';const map={cid:'id',cname:'name',cphone:'phone',cemail:'email',cinterest:'interest',cvisit:'visit',cstatus:'status',cassigned:'assignedTo',cp1:'p1',cc1:'c1',cp2:'p2',cc2:'c2',cp3:'p3',cc3:'c3',creq:'requirement'};Object.keys(map).forEach(k=>document.getElementById(k).value=x[map[k]]||'')}
-async function saveCustomer(){const d={id:v('cid'),name:v('cname'),phone:v('cphone'),email:v('cemail'),interest:v('cinterest'),visit:v('cvisit'),status:v('cstatus'),assignedTo:v('cassigned'),p1:v('cp1'),c1:v('cc1'),p2:v('cp2'),c2:v('cc2'),p3:v('cp3'),c3:v('cc3'),requirement:v('creq')};try{await rpc('saveCustomer',d);closeCustomer();await loadApp()}catch(e){document.getElementById('formError').textContent=e.message}}
-function v(id){return document.getElementById(id).value}
-async function finish(id){if(!confirm('Mark the current stage complete?'))return;try{await rpc('completeStage',id);await loadApp()}catch(e){alert(e.message)}}
-function switchTab(tab,btn){['customers','reports','staff'].forEach(t=>document.getElementById(t+'View').classList.toggle('hidden',t!==tab));document.querySelectorAll('.tab').forEach(b=>b.classList.remove('active'));btn.classList.add('active');if(tab==='reports')loadReports();if(tab==='staff')drawStaff()}
-async function loadReports(){try{const r=await rpc('getReports',v('fromDate'),v('toDate'));const sum={Early:0,'On Time':0,Late:0};r.events.forEach(e=>sum[e.result]=(sum[e.result]||0)+1);const max=Math.max(1,...r.staff.map(s=>s.total));document.getElementById('reportBars').innerHTML=r.staff.map(s=>'<div class="barrow"><span>'+esc(s.staff)+'</span><div class="track"><div class="fill" style="width:'+(s.total/max*100)+'%"></div></div><b>'+s.total+'</b></div>').join('')||'<span class="muted">No completed stages in this date range.</span>';document.getElementById('reportSummary').innerHTML=Object.keys(sum).map(k=>'<div>'+k+': <b>'+sum[k]+'</b></div>').join('');document.getElementById('reportRows').innerHTML=r.events.map(e=>'<tr><td>'+esc(e.date)+'</td><td>'+esc(e.staff)+'</td><td>'+esc(e.customer)+'</td><td>'+esc(e.stage)+'</td><td>'+stagePill(e.result)+'</td></tr>').join('')||'<tr><td colspan="5">No report entries.</td></tr>'}catch(e){alert(e.message)}}
-function drawStaff(){document.getElementById('staffCards').innerHTML=staff.map(s=>'<div class="staff"><div class="avatar">'+esc((s.name||s.email).slice(0,1).toUpperCase())+'</div><b>'+esc(s.name)+'</b><div class="tiny muted">'+esc(s.email)+'</div><span class="pill">'+esc(s.role)+'</span></div>').join('')||'<p class="muted">No staff accounts listed.</p>'}
-async function addStaff(){try{await rpc('addStaff',v('newStaffName'),v('newStaffEmail'),v('newStaffRole'));document.getElementById('staffMsg').textContent='User added. They can sign in using that Google account.';['newStaffName','newStaffEmail'].forEach(id=>document.getElementById(id).value='');const d=await rpc('getDashboard');staff=d.staff;drawStaff()}catch(e){document.getElementById('staffMsg').textContent=e.message}}
-</script></body></html>
+</script>
+  
+const GAS_WEB_APP_URL =
+  'https://script.google.com/macros/s/AKfycbx1jKL65x-uGXidV_vrjt7pI-5HVcO6or5bpsAgO3Yx3c7Rc_s3w-p6Do_YxVxT9pxb/exec';
+
+let customers = [];
+let user = null;
+let staff = [];
+let token = '';
+
+let bridgeReady = false;
+let bridgeCounter = 0;
+const bridgePending = new Map();
+
+const bridgeFrame = document.createElement('iframe');
+bridgeFrame.src = GAS_WEB_APP_URL + '?bridge=1';
+bridgeFrame.title = 'Mumbai CMS backend';
+bridgeFrame.setAttribute('aria-hidden', 'true');
+bridgeFrame.style.cssText =
+  'position:absolute;width:1px;height:1px;border:0;left:-9999px;';
+
+const bridgeReadyPromise = new Promise((resolve, reject) => {
+  const readyTimeout = setTimeout(() => {
+    if (!bridgeReady) {
+      reject(new Error(
+        'Apps Script bridge did not respond. Check deployment URL and access settings.'
+      ));
+    }
+  }, 20000);
+
+  window.addEventListener('message', function onReady(event) {
+    if (event.source !== bridgeFrame.contentWindow) return;
+    if (event.data?.type !== 'MUMBAI_CMS_BRIDGE_READY') return;
+
+    bridgeReady = true;
+    clearTimeout(readyTimeout);
+    window.removeEventListener('message', onReady);
+    resolve();
+  });
+});
+
+window.addEventListener('message', event => {
+  if (event.source !== bridgeFrame.contentWindow) return;
+
+  const message = event.data;
+  if (!message || message.type !== 'MUMBAI_CMS_RPC_RESULT') return;
+
+  const pending = bridgePending.get(message.id);
+  if (!pending) return;
+
+  clearTimeout(pending.timer);
+  bridgePending.delete(message.id);
+
+  if (message.error) pending.reject(new Error(message.error));
+  else pending.resolve(message.result);
+});
+
+function sendBridgeHandshake() {
+  if (!bridgeReady && bridgeFrame.contentWindow) {
+    bridgeFrame.contentWindow.postMessage(
+      { type: 'MUMBAI_CMS_INIT' }, '*'
+    );
+  }
+}
+
+bridgeFrame.addEventListener('load', sendBridgeHandshake);
+document.body.appendChild(bridgeFrame);
+
+const handshakeTimer = setInterval(() => {
+  if (bridgeReady) {
+    clearInterval(handshakeTimer);
+    return;
+  }
+  sendBridgeHandshake();
+}, 1000);
+
+async function rpc(fn, ...args) {
+  await bridgeReadyPromise;
+
+  const id = 'cms_' + Date.now() + '_' + (++bridgeCounter);
+
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      bridgePending.delete(id);
+      reject(new Error('Backend request timed out. Please try again.'));
+    }, 30000);
+
+    bridgePending.set(id, { resolve, reject, timer });
+
+    bridgeFrame.contentWindow.postMessage({
+      type: 'MUMBAI_CMS_RPC',
+      id,
+      fn,
+      args
+    }, '*');
+  });
+}
+
+// Authentication: obtain the user's Google account identity
+// through the Apps Script backend, then load the dashboard.
+async function loadApp() {
+  const errorEl = document.getElementById('loginError');
+  errorEl.textContent = 'Connecting to Apps Script...';
+
+  try {
+    const auth = await rpc('loginForUi');
+
+    if (!auth || !auth.token) {
+      throw new Error('Login failed: no session token was returned.');
+    }
+
+    token = auth.token;
+
+    const d = await rpc('getDashboard', token);
+
+    user = d.user;
+    customers = d.customers || [];
+    staff = d.staff || [];
+
+    document.getElementById('login').classList.add('hidden');
+    document.getElementById('app').classList.remove('hidden');
+    document.getElementById('userLabel').textContent =
+      user.name + ' · ' + user.role;
+
+    document.getElementById('staffTab').classList.toggle(
+      'hidden',
+      !['Admin', 'Manager'].includes(user.role)
+    );
+
+    document.getElementById('kIssued').textContent = d.counts.issued;
+    document.getElementById('kPending').textContent = d.counts.pending;
+    document.getElementById('kCompleted').textContent = d.counts.completed;
+    document.getElementById('kCancelled').textContent = d.counts.cancelled;
+
+    drawCharts();
+    renderCustomers();
+    errorEl.textContent = '';
+  } catch (e) {
+    errorEl.textContent = e.message || String(e);
+  }
+}
+
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  })[c]);
+}
+
+function drawCharts() {
+  const c = [
+    {
+      n: 'Pending',
+      v: customers.filter(x => x.status === 'Active').length,
+      col: '#4668e8'
+    },
+    {
+      n: 'Completed',
+      v: customers.filter(x => x.status === 'Completed').length,
+      col: '#23b8a7'
+    },
+    {
+      n: 'Cancelled',
+      v: customers.filter(x => x.status === 'Cancelled').length,
+      col: '#f3b64b'
+    }
+  ];
+
+  const total = c.reduce((s, x) => s + x.v, 0);
+  let start = 0;
+  const parts = [];
+
+  c.forEach(x => {
+    const end = start + (total ? x.v / total * 100 : 0);
+    parts.push(x.col + ' ' + start + '% ' + end + '%');
+    start = end;
+  });
+
+  document.getElementById('overallDonut').style.background =
+    'conic-gradient(' +
+    (total ? parts.join(',') : '#e8ecf5 0 100%') + ')';
+
+  document.getElementById('overallLegend').innerHTML =
+    c.map(x =>
+      '<div><i class="kpi-dot" style="background:' + x.col +
+      '"></i>' + x.n + ' <b>' + x.v + '</b></div>'
+    ).join('');
+
+  const stages = ['Stage 1', 'Stage 2', 'Stage 3'];
+  const vals = stages.map(s =>
+    customers.filter(x => x.stage === s && x.status === 'Active').length
+  );
+  const max = Math.max(1, ...vals);
+
+  document.getElementById('stageBars').innerHTML =
+    stages.map((s, i) =>
+      '<div class="barrow"><span>' + s +
+      '</span><div class="track"><div class="fill" style="width:' +
+      (vals[i] / max * 100) + '%"></div></div><b>' +
+      vals[i] + '</b></div>'
+    ).join('');
+}
+
+function renderCustomers() {
+  const q = (document.getElementById('search').value || '').toLowerCase();
+
+  const list = customers.filter(x =>
+    (x.name + ' ' + x.phone + ' ' + x.interest + ' ' +
+      x.createdBy).toLowerCase().includes(q)
+  );
+
+  document.getElementById('customerRows').innerHTML =
+    list.map(x =>
+      '<tr><td><b>' + esc(x.name) + '</b><br><span class="muted">' +
+      esc(x.email || '') + '</span></td><td>' + esc(x.phone) +
+      '</td><td>' + esc(x.interest) + '</td><td>' +
+      esc(x.assignedTo) + '</td><td>' + esc(x.stage) +
+      '</td><td>' + stagePill(x.result1 || x.s1) +
+      '</td><td>' + stagePill(x.result2 || x.s2) +
+      '</td><td>' + stagePill(x.result3 || x.s3) +
+      '</td><td><span class="pill ' + esc(x.status) + '">' +
+      esc(x.status) + '</span></td><td><div class="actions">' +
+      '<button class="alt" onclick="editCustomer(\'' +
+      esc(x.id) + '\')">Edit</button>' +
+      (x.status === 'Active'
+        ? '<button onclick="finish(\'' + esc(x.id) +
+          '\')">Complete ' + esc(x.stage) + '</button>'
+        : '') +
+      '</div></td></tr>'
+    ).join('') ||
+    '<tr><td colspan="10">No customer records found.</td></tr>';
+}
+
+function stagePill(v) {
+  const cls = String(v).replace(' ', '-');
+  return '<span class="pill ' + esc(cls) + '">' +
+    esc(v || 'Pending') + '</span>';
+}
+
+function openCustomer() {
+  document.getElementById('modalTitle').textContent = 'Add customer';
+  document.getElementById('cid').value = '';
+
+  [
+    'cname', 'cphone', 'cemail', 'cinterest', 'cvisit',
+    'cp1', 'cc1', 'cp2', 'cc2', 'cp3', 'cc3', 'creq'
+  ].forEach(id => document.getElementById(id).value = '');
+
+  document.getElementById('cstatus').value = 'Active';
+  populateAssignees(user.email);
+  document.getElementById('formError').textContent = '';
+  document.getElementById('modal').style.display = 'flex';
+}
+
+function closeCustomer() {
+  document.getElementById('modal').style.display = 'none';
+}
+
+function populateAssignees(selected) {
+  const sel = document.getElementById('cassigned');
+  const choices = staff.length
+    ? staff
+    : [{ email: user.email, name: user.name }];
+
+  sel.innerHTML = choices.map(s =>
+    '<option value="' + esc(s.email) + '">' +
+    esc(s.name) + ' · ' + esc(s.email) + '</option>'
+  ).join('');
+
+  sel.value = selected || user.email;
+  sel.disabled = !['Admin', 'Manager'].includes(user.role);
+}
+
+function editCustomer(id) {
+  const x = customers.find(c => c.id === id);
+  if (!x) return;
+
+  openCustomer();
+  document.getElementById('modalTitle').textContent = 'Edit customer';
+
+  const map = {
+    cid: 'id',
+    cname: 'name',
+    cphone: 'phone',
+    cemail: 'email',
+    cinterest: 'interest',
+    cvisit: 'visit',
+    cstatus: 'status',
+    cassigned: 'assignedTo',
+    cp1: 'p1',
+    cc1: 'c1',
+    cp2: 'p2',
+    cc2: 'c2',
+    cp3: 'p3',
+    cc3: 'c3',
+    creq: 'requirement'
+  };
+
+  Object.keys(map).forEach(k => {
+    document.getElementById(k).value = x[map[k]] || '';
+  });
+}
+
+async function saveCustomer() {
+  const d = {
+    id: v('cid'),
+    name: v('cname'),
+    phone: v('cphone'),
+    email: v('cemail'),
+    interest: v('cinterest'),
+    visit: v('cvisit'),
+    status: v('cstatus'),
+    assignedTo: v('cassigned'),
+    p1: v('cp1'),
+    c1: v('cc1'),
+    p2: v('cp2'),
+    c2: v('cc2'),
+    p3: v('cp3'),
+    c3: v('cc3'),
+    requirement: v('creq')
+  };
+
+  try {
+    await rpc('saveCustomer', token, d);
+    closeCustomer();
+    await refreshDashboard();
+  } catch (e) {
+    document.getElementById('formError').textContent = e.message;
+  }
+}
+
+function v(id) {
+  return document.getElementById(id).value;
+}
+
+async function finish(id) {
+  if (!confirm('Mark the current stage complete?')) return;
+
+  try {
+    await rpc('completeStage', token, id);
+    await refreshDashboard();
+  } catch (e) {
+    alert(e.message);
+  }
+}
+
+async function refreshDashboard() {
+  const d = await rpc('getDashboard', token);
+  user = d.user;
+  customers = d.customers || [];
+  staff = d.staff || [];
+
+  document.getElementById('kIssued').textContent = d.counts.issued;
+  document.getElementById('kPending').textContent = d.counts.pending;
+  document.getElementById('kCompleted').textContent = d.counts.completed;
+  document.getElementById('kCancelled').textContent = d.counts.cancelled;
+
+  drawCharts();
+  renderCustomers();
+}
+
+function switchTab(tab, btn) {
+  ['customers', 'reports', 'staff'].forEach(t =>
+    document.getElementById(t + 'View').classList.toggle(
+      'hidden', t !== tab
+    )
+  );
+
+  document.querySelectorAll('.tab').forEach(b =>
+    b.classList.remove('active')
+  );
+
+  btn.classList.add('active');
+
+  if (tab === 'reports') loadReports();
+  if (tab === 'staff') drawStaff();
+}
+
+async function loadReports() {
+  try {
+    const r = await rpc('getReports', token, v('fromDate'), v('toDate'));
+    const sum = { Early: 0, 'On Time': 0, Late: 0 };
+
+    r.events.forEach(e => sum[e.result] = (sum[e.result] || 0) + 1);
+
+    const max = Math.max(1, ...r.staff.map(s => s.total));
+
+    document.getElementById('reportBars').innerHTML =
+      r.staff.map(s =>
+        '<div class="barrow"><span>' + esc(s.staff) +
+        '</span><div class="track"><div class="fill" style="width:' +
+        (s.total / max * 100) + '%"></div></div><b>' +
+        s.total + '</b></div>'
+      ).join('') ||
+      '<span class="muted">No completed stages in this date range.</span>';
+
+    document.getElementById('reportSummary').innerHTML =
+      Object.keys(sum).map(k =>
+        '<div>' + k + ': <b>' + sum[k] + '</b></div>'
+      ).join('');
+
+    document.getElementById('reportRows').innerHTML =
+      r.events.map(e =>
+        '<tr><td>' + esc(e.date) + '</td><td>' +
+        esc(e.staff) + '</td><td>' + esc(e.customer) +
+        '</td><td>' + esc(e.stage) + '</td><td>' +
+        stagePill(e.result) + '</td></tr>'
+      ).join('') ||
+      '<tr><td colspan="5">No report entries.</td></tr>';
+  } catch (e) {
+    alert(e.message);
+  }
+}
+
+function drawStaff() {
+  document.getElementById('staffCards').innerHTML =
+    staff.map(s =>
+      '<div class="staff"><div class="avatar">' +
+      esc((s.name || s.email).slice(0, 1).toUpperCase()) +
+      '</div><b>' + esc(s.name) + '</b><div class="tiny muted">' +
+      esc(s.email) + '</div><span class="pill">' +
+      esc(s.role) + '</span></div>'
+    ).join('') ||
+    '<p class="muted">No staff accounts listed.</p>';
+}
+
+async function addStaff() {
+  try {
+    await rpc(
+      'addStaff',
+      token,
+      v('newStaffName'),
+      v('newStaffEmail'),
+      v('newStaffRole')
+    );
+
+    document.getElementById('staffMsg').textContent =
+      'User added. They can sign in using that Google account.';
+
+    ['newStaffName', 'newStaffEmail'].forEach(id =>
+      document.getElementById(id).value = ''
+    );
+
+    await refreshDashboard();
+    drawStaff();
+  } catch (e) {
+    document.getElementById('staffMsg').textContent = e.message;
+  }
+}
+
+</body></html>
