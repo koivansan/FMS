@@ -35,7 +35,14 @@ input,select,textarea{border:1px solid #e6e8f1;border-radius:10px;padding:11px 1
 </main></div>
 <div id="modal" class="modal"><div class="dialog"><div class="topline"><h2 id="modalTitle" style="margin:0">Add customer</h2><button class="alt" onclick="closeCustomer()">Close</button></div><input type="hidden" id="cid"><div class="formgrid">
 <div><label>Customer name *</label><input id="cname"></div><div><label>Phone number</label><input id="cphone"></div><div><label>Email</label><input id="cemail"></div><div><label>Interest / product</label><input id="cinterest"></div><div><label>Store visit date</label><input id="cvisit" type="date"></div><div><label>Overall status</label><select id="cstatus"><option>Active</option><option>Completed</option><option>Cancelled</option></select></div><div><label>Assigned staff</label><select id="cassigned"></select></div><div><label>Stage 1 planned</label><input id="cp1" type="date"></div><div><label>Stage 1 committed</label><input id="cc1" type="date"></div><div><label>Stage 2 planned</label><input id="cp2" type="date"></div><div><label>Stage 2 committed</label><input id="cc2" type="date"></div><div><label>Stage 3 planned</label><input id="cp3" type="date"></div><div><label>Stage 3 committed</label><input id="cc3" type="date"></div></div><label>Specific requirement / notes</label><textarea id="creq" rows="3"></textarea><div class="actions" style="margin-top:15px"><button onclick="saveCustomer()">Save customer</button><button class="alt" onclick="closeCustomer()">Cancel</button></div><p id="formError" class="error"></p></div></div>
-<script>
+<iframe
+  id="cmsBridge"
+  title="Mumbai CMS backend connection"
+  src="https://YOUR-DEPLOYMENT-ID/exec?bridge=1"
+  style="display:none"
+  aria-hidden="true">
+</iframe>
+  <script>
 let customers=[],user=null,staff=[];
 function rpc(fn,...args){return new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(e=>reject(new Error(e.message||e)))[fn](...args))}
 async function loadApp(){try{const d=await rpc('getDashboard');user=d.user;customers=d.customers;staff=d.staff||[];document.getElementById('login').classList.add('hidden');document.getElementById('app').classList.remove('hidden');document.getElementById('userLabel').textContent=user.name+' · '+user.role;document.getElementById('staffTab').classList.toggle('hidden',!['Admin','Manager'].includes(user.role));document.getElementById('kIssued').textContent=d.counts.issued;document.getElementById('kPending').textContent=d.counts.pending;document.getElementById('kCompleted').textContent=d.counts.completed;document.getElementById('kCancelled').textContent=d.counts.cancelled;drawCharts();renderCustomers();}catch(e){document.getElementById('loginError').textContent=e.message}}
